@@ -321,6 +321,46 @@ class 测试(unittest.TestCase):
         self.assertIn("执行状态与当前结论", 出)
         self.assertEqual(self.底稿.read_bytes(), 原稿)
 
+    def test_分录金额不静默舍入(self):
+        簿 = load_workbook(self.账)
+        簿.active["B2"] = 100.001
+        簿.save(self.账)
+        数据 = 基本凭证()
+        数据["凭证"]["分录"][0]["借方"] = 100.002
+        原稿 = self.底稿.read_bytes()
+        码, 出 = self.调用填表(数据)
+        self.assertEqual(码, 2, 出)
+        self.assertIn("100.001", 出)
+        self.assertIn("100.002", 出)
+        self.assertEqual(self.底稿.read_bytes(), 原稿)
+        数据["凭证"]["分录"][0]["借方"] = 100.001
+        码, 出 = self.调用填表(数据)
+        self.assertEqual(码, 0, 出)
+        簿 = load_workbook(self.底稿)
+        明细 = 簿[数据["凭证"]["凭证号"]]
+        self.assertEqual(明细.cell(找行(明细, "分录记录") + 2, 4).value, 100.001)
+
+    def test_完成凭证的结论与问题情况必须一致(self):
+        场景 = [
+            ("正常", "发现明确问题"),
+            ("明确问题", "所执行检查未发现具体问题"),
+            ("有未决事项", "发现明确问题"),
+        ]
+        for 序号, (问题情况, 当前结论) in enumerate(场景):
+            with self.subTest(问题情况=问题情况, 当前结论=当前结论):
+                self.底稿 = self.目录 / f"矛盾底稿{序号}.xlsx"
+                shutil.copy(模板, self.底稿)
+                数据 = 基本凭证()
+                数据["凭证"]["问题情况"] = 问题情况
+                数据["凭证"]["结论"]["当前结论"] = 当前结论
+                if 问题情况 != "正常":
+                    数据["凭证"]["问题"] = [{"事项": "测试事项"}]
+                原稿 = self.底稿.read_bytes()
+                码, 出 = self.调用填表(数据)
+                self.assertEqual(码, 2, 出)
+                self.assertIn("问题情况与当前结论", 出)
+                self.assertEqual(self.底稿.read_bytes(), 原稿)
+
     def test_拒绝缺少一项结果(self):
         数据 = 基本凭证()
         数据["凭证"]["五项"].pop()
